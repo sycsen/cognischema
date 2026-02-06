@@ -1,20 +1,32 @@
-import { auth } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
 
-export default auth((req) => {
-  const isLoggedIn = !!req.auth;
+export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  const protectedPaths = ["/dashboard", "/notes", "/settings"];
-  const isProtected = protectedPaths.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isProtected =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/notes") ||
+    pathname.startsWith("/settings");
 
-  if (isProtected && !isLoggedIn) {
-    const url = new URL("/login", req.nextUrl.origin);
-    return Response.redirect(url);
+  if (!isProtected) return NextResponse.next();
+
+  const token = await getToken({
+    req,
+    secret: process.env.NEXTAUTH_SECRET,
+  });
+
+  if (!token) {
+    const url = req.nextUrl.clone();
+    url.pathname = "/login";
+    url.searchParams.set("callbackUrl", pathname);
+    return NextResponse.redirect(url);
   }
 
-  return undefined;
-});
+  return NextResponse.next();
+}
 
 export const config = {
-  matcher: ["/dashboard", "/notes/:path*", "/settings"],
+  matcher: ["/dashboard/:path*", "/notes/:path*", "/settings/:path*"],
 };
